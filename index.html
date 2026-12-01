@@ -313,3 +313,44 @@ startFloor();updateUI();requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+from pathlib import Path
+
+src = Path("/mnt/data/dead-island-update-2.0.html")
+if not src.exists():
+    raise FileNotFoundError("The previous DEAD ISLAND update file is not available in this session.")
+
+html = src.read_text(encoding="utf-8")
+
+# Give every zombie its own one-second attack cooldown.
+html = html.replace(
+    "speed:(boss?0.62:0.62+Math.min(floor*.012,.55)),boss,hit:0});",
+    "speed:(boss?0.62:0.62+Math.min(floor*.012,.55)),boss,hit:0,attackTimer:0});"
+)
+
+old = """  if(d<player.r+q.r+3){player.hp-=((q.boss?19:9)-player.armour*1.4)*dt;if(player.hp<=0){player.hp=0;floor=checkpoint;player.hp=player.maxHp;player.x=W/2;player.y=H/2;startFloor();$('message').textContent='You were defeated! Respawned at checkpoint floor '+checkpoint+'. Your coins, weapons and upgrades are safe.';}}
+"""
+new = """  // Zombies attack when they get within dagger range (105 pixels).
+  // Each zombie deals 10 damage once per second, rather than every frame.
+  q.attackTimer=Math.max(0,q.attackTimer-dt);
+  if(d<=weapons[1].range && q.attackTimer<=0){
+   player.hp-=10;
+   q.attackTimer=1;
+   $('message').textContent='A zombie hit you! You took 10 damage.';
+   if(player.hp<=0){
+    player.hp=0;
+    floor=checkpoint;
+    player.hp=player.maxHp;
+    player.x=W/2;
+    player.y=H/2;
+    startFloor();
+    $('message').textContent='You were defeated! Respawned at checkpoint floor '+checkpoint+'. Your coins, weapons and upgrades are safe.';
+   }
+  }
+"""
+if old not in html:
+    raise ValueError("Could not find the existing zombie attack code to safely update.")
+html = html.replace(old, new)
+
+out = Path("/mnt/data/dead-island-update-2.1.html")
+out.write_text(html, encoding="utf-8")
+print(f"Created {out} ({len(html):,} characters)")
